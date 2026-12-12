@@ -1,0 +1,420 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>LINE 贴图打包 · 手机版</title>
+<!--
+页面任务=按原版 Chrome 插件的实现方式：拼出 LINE CDN 上的现成 ZIP 链接直接下载（贴图/表情贴/主题），不做客户端逐张打包
+阅读问题=在手机浏览器里怎么把 LINE 商店的整套贴图/表情贴/主题存下来
+视觉风格=贴图商店的浅色底 + 贴图透明格纹，绿色强调取自贴图商店的活泼感，非品牌复刻
+视觉锚点=贴图预览网格本身
+配色推演=大底近白微暖，强调色用贴图商店常见的活泼绿（小面积按钮与进度），失败态用暖红；:root 自拟，非品牌套复刻
+本页版式=工具单页：输入区 → 状态区 → 预览网格 → 下载按钮组；说明用短列表
+栏目标=手机工具
+-->
+<style>
+:root{
+  --bg:#fafaf7;
+  --soft:#f0f1ec;
+  --ink:#1d221f;
+  --ink-soft:#6b7370;
+  --line:#e2e4de;
+  --accent:#0a9d58;
+  --accent-2:#0b7a46;
+  --warn:#c44536;
+  --good:#0a9d58;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+body{
+  background:var(--bg);
+  color:var(--ink);
+  font-family:"PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;
+  font-size:16px;
+  line-height:1.6;
+  padding:0 0 48px;
+}
+.wrap{max-width:560px;margin:0 auto;padding:0 20px}
+.kicker{
+  font-size:13px;color:var(--accent-2);letter-spacing:.12em;
+  padding-top:28px;
+}
+h1{font-size:30px;line-height:1.25;margin:4px 0 6px;font-weight:700}
+.sub{color:var(--ink-soft);font-size:14px;margin-bottom:20px}
+.panel{
+  background:#fff;border:1px solid var(--line);border-radius:8px;
+  padding:16px;margin-bottom:16px;
+}
+label{display:block;font-size:14px;font-weight:600;margin-bottom:8px}
+.inputrow{display:flex;gap:8px}
+input[type=text]{
+  flex:1;min-width:0;font-size:16px;padding:12px;
+  border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--ink);
+}
+input[type=text]:focus{outline:2px solid var(--accent);outline-offset:0;border-color:var(--accent)}
+button{
+  font-size:16px;font-weight:600;padding:12px 18px;border:none;border-radius:6px;
+  background:var(--accent);color:#fff;cursor:pointer;min-height:44px;
+}
+button:disabled{opacity:.45;cursor:not-allowed}
+button.ghost{background:var(--soft);color:var(--ink);border:1px solid var(--line)}
+#status{font-size:14px;color:var(--ink-soft);margin-top:10px;min-height:20px;white-space:pre-line}
+#status.err{color:var(--warn)}
+#status.ok{color:var(--good)}
+.meta{display:none;margin-bottom:12px}
+.meta h2{font-size:20px;line-height:1.3}
+.meta p{font-size:13px;color:var(--ink-soft)}
+.grid{
+  display:grid;grid-template-columns:repeat(auto-fill,minmax(88px,1fr));gap:10px;
+  margin-bottom:14px;
+}
+.cell{
+  position:relative;border:1px solid var(--line);border-radius:6px;overflow:hidden;
+  background:
+    linear-gradient(45deg,#f4f4f2 25%,transparent 25%,transparent 75%,#f4f4f2 75%),
+    linear-gradient(45deg,#f4f4f2 25%,#fff 25%,#fff 75%,#f4f4f2 75%);
+  background-size:16px 16px;background-position:0 0,8px 8px;
+  aspect-ratio:1/1;display:flex;align-items:center;justify-content:center;
+}
+.cell img{max-width:100%;max-height:100%;width:auto;height:auto;display:block}
+.cell.fail{color:var(--warn);font-size:12px;text-align:center;padding:6px}
+.cell .idx{
+  position:absolute;left:0;top:0;background:rgba(0,0,0,.55);color:#fff;
+  font-size:11px;padding:1px 6px;border-radius:0 0 6px 0;
+}
+.dlbtns{display:flex;flex-direction:column;gap:10px;margin:14px 0}
+.dlbtns button{width:100%}
+.btnrow{display:flex;gap:10px;flex-wrap:wrap;margin-top:6px}
+.btnrow button{flex:1;min-width:140px}
+.tips{font-size:13px;color:var(--ink-soft)}
+.tips li{margin:6px 0 6px 18px}
+.tabs{display:flex;gap:8px;margin-bottom:16px}
+.tabs button{flex:1;background:var(--soft);color:var(--ink);border:1px solid var(--line)}
+.tabs button.on{background:var(--accent);color:#fff;border-color:var(--accent)}
+footer{margin-top:28px;font-size:12px;color:var(--ink-soft)}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body data-visualization-style="knowledge-technology">
+<div class="wrap">
+  <p class="kicker">手机工具</p>
+  <h1>LINE 贴图打包</h1>
+  <p class="sub">和电脑版插件同一个原理：LINE 服务器上本来就有整套现成的 ZIP，这里帮你拼出链接直接下载。</p>
+
+  <div id="modeLink">
+  <div class="panel">
+    <label for="url">商店链接或编号</label>
+    <div class="inputrow">
+      <input type="text" id="url" placeholder="粘贴商店链接或 App 分享的短链均可" autocomplete="off" inputmode="url">
+      <button id="go">解析</button>
+    </div>
+    <div id="status"></div>
+  </div>
+
+  <div class="panel meta" id="metaPanel">
+    <h2 id="mTitle"></h2>
+    <p id="mInfo"></p>
+    <div id="previewWrap"></div>
+    <div class="dlbtns" id="dlbtns"></div>
+    <div class="btnrow">
+      <button id="retry" class="ghost">重新解析</button>
+    </div>
+    <p class="tips">
+      <ul>
+        <li>点按钮后浏览器会直接下载现成的 ZIP，iPhone 存到「文件」App 的下载里。</li>
+        <li>想要单张贴图：长按上面预览图 →「存储到照片」。</li>
+        <li>「高清 2X」是 iPhone 版的两倍大图，收藏推荐选这个。</li>
+        <li>下载的是 LINE 商店公开文件，仅供个人收藏备份，请勿商用传播。</li>
+      </ul>
+    </p>
+  </div>
+  </div>
+
+  <footer>
+    页面版本 v15 · 精简版：仅链接解析（贴图 / 表情贴 / 主题）。若解析失败，多半是当前网络访问不了 LINE，换个网络或代理再试。
+  </footer>
+</div>
+
+<script>
+(function(){
+'use strict';
+var $=function(id){return document.getElementById(id)};
+var statusEl=$('status');
+
+function setStatus(msg,cls){
+  statusEl.textContent=msg||'';
+  statusEl.className=cls||'';
+}
+
+/* ---------- 取文本/文件：多条通道并行竞速，谁先成功用谁 ---------- */
+var PROXIES=[
+  function(u){return u;},
+  function(u){return 'https://api.allorigins.win/raw?url='+encodeURIComponent(u);},
+  function(u){return 'https://cors.eu.org/'+u;},
+  function(u){return 'https://r.jina.ai/'+u;},
+  function(u){return 'https://test.cors.workers.dev/?'+u;},
+  function(u){return 'https://uutool.cn/line.php?url='+encodeURIComponent(u);}
+];
+var CHANNEL_TIMEOUT=10000;
+function raceFetch(url,extract,onFail,list,timeout){
+  list=list||PROXIES;
+  var ttl=timeout||CHANNEL_TIMEOUT;
+  return new Promise(function(resolve,reject){
+    var remaining=list.length,lastErr=null,finished=false;
+    if(onFail)onFail(0);
+    list.forEach(function(mk){
+      var c=new AbortController();
+      var t=setTimeout(function(){c.abort();},ttl);
+      fetch(mk(url),{signal:c.signal}).then(function(r){
+        clearTimeout(t);
+        if(!r.ok)throw new Error('HTTP '+r.status);
+        return extract(r);
+      }).then(function(v){
+        clearTimeout(t);
+        if(!finished){finished=true;resolve(v);}
+      }).catch(function(e){
+        clearTimeout(t);
+        if(finished)return;
+        lastErr=e;remaining--;
+        if(onFail)onFail(list.length-remaining);
+        if(remaining===0)reject(lastErr||new Error('全部通道失败'));
+      });
+    });
+  });
+}
+function fetchText(url,onFail,timeout){
+  return raceFetch(url,function(r){return r.text();},onFail,null,timeout);
+}
+function fetchZip(url,onFail){
+  return raceFetch(url,function(r){
+    return r.arrayBuffer().then(function(buf){
+      var b=new Uint8Array(buf);
+      if(!(b.length>2&&b[0]===0x50&&b[1]===0x4B))throw new Error('不是有效的 ZIP');
+      return buf;
+    });
+  },onFail);
+}
+
+/* ---------- 主题文件路径：编号前 6 位即目录（公式已由公开脚本验证） ---------- */
+function themeFastPath(id){
+  return id.substring(0,2)+'/'+id.substring(2,4)+'/'+id.substring(4,6)+'/'+id+'/0000000000';
+}
+
+/* ---------- 识别输入（与原插件同一套规则） ---------- */
+function parseInput(raw){
+  raw=(raw||'').trim();
+  var um=raw.match(/https?:\/\/[^\s"']+/i);
+  if(um)raw=um[0];
+  var m;
+  /* store.line.me 完整页面链接 */
+  if((m=raw.match(/store\.line\.me\/(?:stickershop\/product|officialaccount\/event\/sticker)\/(\d+)/i)))
+    return {type:'sticker',id:m[1]};
+  if((m=raw.match(/store\.line\.me\/(?:emojishop\/product|officialaccount\/event\/emoji)\/([a-z0-9]+)/i)))
+    return {type:'emoji',id:m[1]};
+  if((m=raw.match(/store\.line\.me\/(?:themeshop\/product|officialaccount\/event\/theme)\/([a-z0-9-]+)/i)))
+    return {type:'theme',id:m[1]};
+  /* LINE App 分享短链 line.me/S|R/...（带 ?id= 时优先用参数，避免把 detail 当编号） */
+  if((m=raw.match(/line\.me\/(?:S|R)\/(?:shop\/)?(sticker|emoji|theme)\//i))){
+    var qm=raw.match(/[?&]id=([a-z0-9-]+)/i);
+    var seg=raw.match(/line\.me\/(?:S|R)\/(?:shop\/)?(?:sticker|emoji|theme)\/(?:[^\/?#]+\/)?([a-z0-9-]+)/i);
+    var pid=qm?qm[1]:(seg&&seg[1].toLowerCase()!=='detail'?seg[1]:null);
+    if(pid)return {type:m[1].toLowerCase(),id:pid};
+  }
+  if(/^\d+$/.test(raw))return {type:'sticker',id:raw};
+  return {type:'none'};
+}
+
+/* ---------- 下载：直接跳转到现成 ZIP ---------- */
+function goZip(url){
+  var a=document.createElement('a');
+  a.href=url;a.rel='noopener';
+  document.body.appendChild(a);a.click();a.remove();
+}
+
+/* ---------- 贴图 ---------- */
+var CDN='https://stickershop.line-scdn.net';
+function stickerMeta(id){
+  return fetchText(CDN+'/stickershop/v1/product/'+id+'/LINEStorePC/productInfo.meta',function(failed){
+    if(failed>0)setStatus('正在解析…（贴图信息 '+failed+'/'+PROXIES.length+' 条线路未通）');
+  }).then(function(t){
+      var meta=JSON.parse(t);
+      var ids=Object.keys(meta.stickers||{});
+      var rt=(meta.stickerResourceType||'STATIC').toLowerCase();
+      return {
+        title:meta.title||'',author:(meta.author||'').trim(),ids:ids,
+        isAnim:rt.indexOf('animation')>-1||!!meta.hasAnimation,
+        isSound:rt.indexOf('sound')>-1||!!meta.hasSound,
+        isPopup:rt.indexOf('popup')>-1,
+        isCustom:rt.indexOf('name_text')>-1,
+        isCustomPlus:rt.indexOf('sticker_text')>-1
+      };
+    });
+}
+function stickerStaticFile(info){
+  return info.isCustom?'sticker_name_base':info.isCustomPlus?'sticker_custom_plus_base':'stickers';
+}
+function showSticker(id,info){
+  $('mTitle').textContent=info.title||('贴图包 '+id);
+  var extra=(info.isAnim||info.isSound||info.isPopup)?' · 含动画/音效/弹出内容':'';
+  $('mInfo').textContent=(info.metaFailed?'信息读取失败，按普通贴图处理':('共 '+info.ids.length+' 张'+extra))+(info.author?(' · 作者 '+info.author):'');
+  var grid=document.createElement('div');grid.className='grid';
+  info.ids.forEach(function(sid,i){
+    var cell=document.createElement('div');cell.className='cell';
+    var idx=document.createElement('span');idx.className='idx';idx.textContent=i+1;
+    var img=document.createElement('img');
+    img.loading='lazy';img.alt='贴图 '+(i+1);
+    img.src=CDN+'/stickershop/v1/sticker/'+sid+'/iphone/sticker@2x.png';
+    img.onerror=function(){cell.classList.add('fail');img.remove();cell.textContent='加载失败';};
+    cell.appendChild(idx);cell.appendChild(img);grid.appendChild(cell);
+  });
+  $('previewWrap').appendChild(grid);
+  if(info.metaFailed){
+    /* 信息没读到：普通包直接给，特殊命名包和动画包给灰色按钮备选 */
+    addBtn('iPhone 高清 2X ZIP',CDN+'/stickershop/v1/product/'+id+'/iphone/stickers@2x.zip');
+    addBtn('iPhone ZIP',CDN+'/stickershop/v1/product/'+id+'/iphone/stickers.zip');
+    addBtn('Android ZIP',CDN+'/stickershop/v1/product/'+id+'/android/stickers.zip');
+    addBtn('动画 / 音效包 ZIP（2X）·可能不存在',CDN+'/stickershop/v1/product/'+id+'/iphone/stickerpack@2x.zip',true);
+    addBtn('带名字底图 ZIP（2X）·可能不存在',CDN+'/stickershop/v1/product/'+id+'/iphone/sticker_name_base@2x.zip',true);
+    return;
+  }
+  var f=stickerStaticFile(info);
+  addBtn('iPhone 高清 2X ZIP',CDN+'/stickershop/v1/product/'+id+'/iphone/'+f+'@2x.zip');
+  addBtn('iPhone ZIP',CDN+'/stickershop/v1/product/'+id+'/iphone/'+f+'.zip');
+  addBtn('Android ZIP',CDN+'/stickershop/v1/product/'+id+'/android/'+f+'.zip');
+  if(info.isAnim||info.isSound||info.isPopup){
+    addBtn('动画 / 音效包 ZIP（2X）',CDN+'/stickershop/v1/product/'+id+'/iphone/stickerpack@2x.zip');
+  }
+}
+
+/* ---------- 表情贴 ---------- */
+function emojiMeta(id){
+  return fetchText(CDN+'/sticonshop/v1/'+id+'/sticon/android/meta.json',function(failed){
+    if(failed>0)setStatus('正在解析…（表情贴信息 '+failed+'/'+PROXIES.length+' 条线路未通）');
+  }).then(function(t){
+      var meta=JSON.parse(t);
+      var rt=((meta.sticonResourceType||'')+'').toLowerCase();
+      return {title:meta.title||meta.name||'',author:(meta.author||'').trim(),
+        isAnim:rt.indexOf('animation')>-1};
+    });
+}
+function showEmoji(id,info){
+  $('mTitle').textContent=info.title||('表情贴 '+id);
+  $('mInfo').textContent='表情贴'+(info.isAnim?' · 动画':'')+(info.author?(' · 作者 '+info.author):'');
+  addBtn('iPhone ZIP',CDN+'/sticonshop/v1/'+id+'/sticon/iphone/package.zip');
+  addBtn('Android ZIP',CDN+'/sticonshop/v1/'+id+'/sticon/android/package.zip');
+  if(info.isAnim){
+    addBtn('动画包 ZIP',CDN+'/sticonshop/v1/'+id+'/sticon/iphone/package_animation.zip');
+  }
+}
+
+/* ---------- 主题：快速通道确认 ZIP 在不在，同时读商店页面拿标题和封面预览 ---------- */
+function themeFast(id){
+  var path=themeFastPath(id);
+  return fetchZip('https://shop.line-scdn.net/themeshop/v1/products/'+path+'/IOS/theme.zip',function(failed){
+    if(failed>0)setStatus('正在解析…（快速通道 '+failed+'/'+PROXIES.length+' 条线路未通）');
+  }).then(function(){
+    return {path:path};
+  });
+}
+function themePage(id){
+  var urls=[
+    'https://store.line.me/themeshop/product/'+id+'/zh-Hans',
+    'https://store.line.me/themeshop/product/'+id
+  ];
+  function tryUrl(i){
+    if(i>=urls.length)return Promise.reject(new Error('主题页面打不开'));
+    setStatus('正在解析…（正在读主题页面 '+(i+1)+'/'+urls.length+'）');
+    return fetchText(urls[i],function(failed){
+      if(failed>0)setStatus('正在解析…（页面通道 '+failed+'/'+PROXIES.length+' 条线路未通）');
+    }).then(function(html){
+      var m=html.match(/products\/([a-z0-9]+\/[a-z0-9]+\/[a-z0-9]+\/[a-z0-9-]+\/\d+)\//i);
+      if(!m)throw new Error('没找到主题文件路径');
+      var tm=html.match(/<title>([^<]+)<\/title>/);
+      var img=html.match(/(https:\/\/shop\.line-scdn\.net\/themeshop\/[^"']+\.(?:png|jpg|webp))/i);
+      return {path:m[1],title:tm?tm[1].replace(/\s*[-|]\s*LINE.*$/i,'').trim():'',img:img?img[1]:''};
+    }).catch(function(e){return tryUrl(i+1);});
+  }
+  return tryUrl(0);
+}
+function themeJob(id){
+  setStatus('正在解析…（同时读主题页面和快速通道）');
+  var fast=themeFast(id).catch(function(){return null;});
+  var page=themePage(id).catch(function(){return null;});
+  return Promise.all([fast,page]).then(function(rs){
+    var f=rs[0],p=rs[1];
+    if(!f&&!p)throw new Error('主题文件和页面都没读到');
+    return {
+      path:(p&&p.path)||(f&&f.path),
+      title:p?p.title:'',
+      img:p?p.img:'',
+      noPage:!p
+    };
+  });
+}
+function showTheme(id,info){
+  $('mTitle').textContent=info.title||('主题 '+id);
+  $('mInfo').textContent='主题包'+(info.noPage?' · 预览没读到，直接下载':'');
+  if(info.img){
+    var grid=document.createElement('div');grid.className='grid';
+    var cell=document.createElement('div');cell.className='cell';
+    var img=document.createElement('img');img.src=info.img;img.alt='主题预览';
+    cell.appendChild(img);grid.appendChild(cell);$('previewWrap').appendChild(grid);
+  }
+  addBtn('iPhone 主题 ZIP','https://shop.line-scdn.net/themeshop/v1/products/'+info.path+'/IOS/theme.zip');
+  addBtn('Android 主题 ZIP','https://shop.line-scdn.net/themeshop/v1/products/'+info.path+'/ANDROID/theme.zip');
+}
+
+/* ---------- 按钮组 ---------- */
+function addBtn(text,url,dim){
+  var b=document.createElement('button');
+  b.textContent=text;
+  if(dim)b.style.opacity='.55';
+  b.addEventListener('click',function(){goZip(url);});
+  $('dlbtns').appendChild(b);
+}
+
+/* ---------- 主流程 ---------- */
+var current=null;
+function run(){
+  var parsed=parseInput($('url').value);
+  if(parsed.type==='none'){
+    setStatus('没认出链接，请粘贴 LINE 商店页面链接，或 LINE App 里「分享」出来的短链（line.me/S/…）。','err');
+    return;
+  }
+  current=parsed;
+  $('metaPanel').style.display='none';
+  $('previewWrap').innerHTML='';
+  $('dlbtns').innerHTML='';
+  $('go').disabled=true;
+  setStatus('正在解析…');
+  var job;
+  if(parsed.type==='sticker')job=stickerMeta(parsed.id).catch(function(){
+    setStatus('正在解析…（贴图信息读取失败，按普通贴图处理）');
+    return {title:'',author:'',ids:[],metaFailed:true,isAnim:true,isSound:true,isPopup:true};
+  }).then(function(i){showSticker(parsed.id,i);});
+  else if(parsed.type==='emoji')job=emojiMeta(parsed.id).catch(function(){
+    setStatus('正在解析…（表情贴信息读取失败，按可能含动画处理）');
+    return {title:'',author:'',isAnim:true,metaFailed:true};
+  }).then(function(i){showEmoji(parsed.id,i);});
+  else job=themeJob(parsed.id).then(function(i){showTheme(parsed.id,i);});
+  job.then(function(){
+    $('metaPanel').style.display='block';
+    if(!$('dlbtns').childNodes.length){
+      setStatus('解析完成但没有生成下载按钮，页面文件可能不完整，请重新上传最新版再试。','err');
+    }else{
+      setStatus('解析完成，点下面的按钮下载。','ok');
+    }
+    $('go').disabled=false;
+  }).catch(function(e){
+    setStatus('解析失败：'+(e&&e.message?e.message:'所有线路都不通')+'。\n多半是当前网络访问不了 LINE：换个网络（比如换 Wi-Fi / 流量）或开代理后再点「重新解析」。','err');
+    $('go').disabled=false;
+  });
+}
+
+$('go').addEventListener('click',run);
+$('retry').addEventListener('click',run);
+$('url').addEventListener('keydown',function(e){if(e.key==='Enter')run();});
+})();
+</script>
+</body>
+</html>
